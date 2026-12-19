@@ -1,0 +1,21 @@
+{
+	"admin/vpn": {
+		"title": "VPN",
+		"order": 70,
+		"action": {
+			"type": "alias",
+			"path": "admin/vpn/mullvad"
+		}
+	},
+
+	"admin/vpn/mullvad": {
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "mullvad/main"
+		},
+		"depends": {
+			"acl": [ "luci-app-mullvad" ]
+		}
+	}
+}

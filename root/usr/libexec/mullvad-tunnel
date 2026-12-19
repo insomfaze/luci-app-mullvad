@@ -1,0 +1,71 @@
+#!/bin/sh
+# Runs the WireGuard tunnel without netifd, so connecting, disconnecting
+# and switching servers leave nothing in the system log.
+exec >/dev/null 2>&1
+
+DEV=mullvad
+KEY=/etc/mullvad/wg.key
+RUN=/var/run/mullvad
+ENDPOINT=$RUN/endpoint
+
+get() { uci -q get mullvad.main."$1"; }
+
+endpoint_route() {
+	[ -n "$1" ] || return 1
+	st=$(ubus call network.interface.wan status) || return 1
+	dev=$(echo "$st" | jsonfilter -e '@.l3_device')
+	gw=$(echo "$st" | jsonfilter -e '@.route[@.target="0.0.0.0"].nexthop' | head -n 1)
+	[ -n "$dev" ] || return 1
+	if [ -n "$gw" ] && [ "$gw" != 0.0.0.0 ]; then
+		ip route replace "$1/32" via "$gw" dev "$dev"
+	else
+		ip route replace "$1/32" dev "$dev"
+	fi
+	echo "$1" > "$ENDPOINT"
+}
+
+down() {
+	ip link del "$DEV"
+	[ -s "$ENDPOINT" ] && ip route del "$(cat "$ENDPOINT")/32"
+	rm -f "$ENDPOINT"
+}
+
+up() {
+	pk=$(get relay_pk)
+	ip=$(get relay_ip)
+	port=$(get port)
+	v4=$(get ipv4_address)
+	v6=$(get ipv6_address)
+	[ "$(get tunnel_ipv6)" = 0 ] && v6=
+
+	down
+	[ -s "$KEY" ] && [ -n "$pk" ] && [ -n "$ip" ] && [ -n "$v4" ] || return 1
+
+	mkdir -p "$RUN"
+	[ -d /sys/module/wireguard ] || modprobe wireguard
+	ip link add "$DEV" type wireguard || return 1
+
+	allowed=0.0.0.0/0
+	[ -n "$v6" ] && allowed=$allowed,::/0
+	wg set "$DEV" private-key "$KEY" peer "$pk" endpoint "$ip:${port:-51820}" persistent-keepalive 25 allowed-ips "$allowed"
+
+	ip addr add "$v4" dev "$DEV"
+	[ -n "$v6" ] && ip -6 addr add "$v6" dev "$DEV"
+	ip link set "$DEV" mtu 1420 up
+
+	endpoint_route "$ip"
+	ip route add 0.0.0.0/1 dev "$DEV"
+	ip route add 128.0.0.0/1 dev "$DEV"
+	if [ -n "$v6" ]; then
+		ip -6 route add ::/1 dev "$DEV"
+		ip -6 route add 8000::/1 dev "$DEV"
+	fi
+}
+
+case "$1" in
+	up) up ;;
+	down) down ;;
+	boot) [ "$(get connected)" = 1 ] && up ;;
+	wan) [ -d "/sys/class/net/$DEV" ] && endpoint_route "$(get relay_ip)" ;;
+esac
+exit 0

@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+
+START=99
+STOP=10
+
+start() {
+	/usr/libexec/mullvad-tunnel boot
+}
+
+stop() {
+	/usr/libexec/mullvad-tunnel down
+}

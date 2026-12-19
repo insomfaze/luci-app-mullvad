@@ -1,0 +1,2 @@
+# Keep the route to the VPN server on the WAN after the WAN reconnects
+[ "$INTERFACE" = wan ] && [ "$ACTION" = ifup ] && /usr/libexec/mullvad-tunnel wan

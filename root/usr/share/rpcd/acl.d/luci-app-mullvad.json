@@ -1,0 +1,17 @@
+{
+	"luci-app-mullvad": {
+		"description": "Grant access to Mullvad VPN",
+		"read": {
+			"ubus": {
+				"luci.mullvad": [ "status", "relays", "account", "check", "ping" ]
+			},
+			"uci": [ "mullvad" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.mullvad": [ "login", "logout", "remove_device", "connect", "switch", "disconnect", "set_location", "set_options" ]
+			},
+			"uci": [ "mullvad" ]
+		}
+	}
+}
